@@ -1,6 +1,6 @@
 # Obsidian Lecture Summarizer
 
-An automated agent skill and Python pipeline that turns a **YouTube lecture URL**, **local MP4 video**, or **PDF slide deck** into a structured, verified **Obsidian Markdown note** with embedded slide screenshots, clickable timestamps, Mermaid diagrams, and deterministic validation.
+An Agent Skill & Plugin package that turns a **YouTube lecture URL**, **local MP4 video**, or **PDF slide deck** into a structured, verified **Obsidian Markdown note** with embedded slide screenshots, clickable timestamps, Mermaid diagrams, and deterministic validation.
 
 ## How It Works
 
@@ -15,47 +15,53 @@ flowchart LR
     G --> H["Verified Obsidian Note (.md)"]
 ```
 
-1. **Prepare (`scripts/prepare_lecture.py`)**: Downloads YouTube video and original VTT captions (if applicable), slices videos losslessly into `< 100 MB` segments (or renders PDF pages to PNGs and extracts per-page text), deduplicates candidate slide frames, and writes `manifest.json`.
-2. **Orchestrate (`scripts/summarize_workflow.py`)**: Runs a multi-agent workflow via `run_workflow`:
+1. **Prepare (`prepare_lecture.py`)**: Downloads YouTube video and original VTT captions (if applicable), slices videos losslessly into `< 100 MB` segments (or renders PDF pages to PNGs and extracts per-page text), deduplicates candidate slide frames, and writes `manifest.json`.
+2. **Orchestrate (`summarize_workflow.py`)**: Runs a multi-agent workflow via `run_workflow`:
    - Reads all video segments or PDF chunks in parallel with isolated agents.
-   - Merges findings, curates selected slide PNGs into `assets/`, and writes a styled Obsidian note following [`references/obsidian-style.md`](references/obsidian-style.md).
+   - Merges findings, curates selected slide PNGs into `assets/`, and writes a styled Obsidian note following [`obsidian-style.md`](skills/obsidian-lecture-summarizer/references/obsidian-style.md).
    - Audits the draft with an independent fresh verifier agent (up to 3 iterations) until approved.
-3. **Validate (`scripts/verify_note.py`)**: Checks YAML frontmatter, embedded local image assets, balanced code fences, Mermaid `<br>` tags, YouTube `&t=` timestamp math, Obsidian `[[wikilinks]]` and heading anchors, and prose arrow formatting.
+3. **Validate (`verify_note.py`)**: Checks YAML frontmatter, embedded local image assets, balanced code fences, Mermaid `<br>` tags, YouTube `&t=` timestamp math, Obsidian `[[wikilinks]]` and heading anchors, and prose arrow formatting.
 
 ## Requirements
 
-- **Python 3.10+** with `numpy` and `Pillow` (`PIL`)
+- **Python 3.10+** with packages in [`requirements.txt`](requirements.txt) (`numpy`, `Pillow`)
 - **Video support**: `ffmpeg`, `ffprobe`, `uvx` (for `yt-dlp`), and `node` at `/usr/bin/node` (used by `yt-dlp` JS runtime for YouTube)
 - **PDF support**: `poppler-utils` (`pdfinfo`, `pdftoppm`, `pdftotext`)
-- **Workflow orchestration**: An agent runtime supporting the skill format (`SKILL.md`) and `run_workflow`
+- **Agent runtime**: Supports Agent Skills (`skills/<name>/SKILL.md`) and `run_workflow`
 
 ## Installation
 
-Clone this repository into your skills directory (for example, `~/.gemini/config/skills/obsidian-lecture-summarizer`):
+### Option 1: Install as a Plugin / Skill Repository
+
+Clone into your workspace `.agents/plugins/` or global `~/.gemini/config/plugins/` directory (discovered automatically via `plugin.json`):
 
 ```bash
 git clone https://github.com/Faewon/obsidian-lecture-summarizer.git \
-  ~/.gemini/config/skills/obsidian-lecture-summarizer
+  ~/.gemini/config/plugins/obsidian-lecture-summarizer
 ```
 
-Install the Python dependencies:
+Or copy only the skill folder into your `skills/` directory:
 
 ```bash
-pip install numpy Pillow
+git clone https://github.com/Faewon/obsidian-lecture-summarizer.git /tmp/ols && \
+  cp -r /tmp/ols/skills/obsidian-lecture-summarizer ~/.gemini/config/skills/obsidian-lecture-summarizer
 ```
 
-Install system tools (Debian/Ubuntu):
+### Option 2: Install Dependencies
 
 ```bash
+pip install -r requirements.txt
 sudo apt install ffmpeg poppler-utils nodejs
 ```
 
 ## Quick Start
 
+Let `SKILL_DIR` point to your installed `skills/obsidian-lecture-summarizer` folder.
+
 ### 1. Prepare segments and manifest
 
 ```bash
-python3 scripts/prepare_lecture.py \
+python3 "$SKILL_DIR/scripts/prepare_lecture.py" \
   --source "https://www.youtube.com/watch?v=VIDEO_ID" \
   --target-md "/path/to/vault/Lecture-01.md" \
   --workdir "/tmp/lecture-work"
@@ -79,7 +85,7 @@ Key options for `prepare_lecture.py`:
 
 ### 2. Run the multi-agent summarization workflow
 
-Invoke `run_workflow` with `ScriptPath` set to `scripts/summarize_workflow.py` and `Args`:
+Invoke `run_workflow` with `ScriptPath` set to `$SKILL_DIR/scripts/summarize_workflow.py` and `Args`:
 
 ```json
 {
@@ -95,24 +101,38 @@ Set `"language": "en"` for English notes; `"vi"` (default) writes Vietnamese mai
 ### 3. Run deterministic verification
 
 ```bash
-python3 scripts/verify_note.py --md "/path/to/vault/Lecture-01.md"
+python3 "$SKILL_DIR/scripts/verify_note.py" --md "/path/to/vault/Lecture-01.md"
 ```
 
-Optionally pass `--youtube-id <11-char-id>` to enforce a specific video ID across all timestamp links.
+You can test the validator right away on the included example note:
+
+```bash
+python3 skills/obsidian-lecture-summarizer/scripts/verify_note.py \
+  --md skills/obsidian-lecture-summarizer/examples/sample-lecture-note.md
+```
 
 ## Repository Structure
 
 ```text
 obsidian-lecture-summarizer/
-├── SKILL.md                       # Skill manifest and agent instructions
-├── README.md                      # Project overview and usage
-├── LICENSE                        # MIT License
-├── references/
-│   └── obsidian-style.md          # Note formatting, callout, slide, and Mermaid rules
-└── scripts/
-    ├── prepare_lecture.py         # Media download, slicing, frame dedup, manifest generator
-    ├── summarize_workflow.py      # Multi-agent parallel reader + fresh verifier workflow
-    └── verify_note.py             # Deterministic Obsidian Markdown validator
+├── plugin.json                                     # Plugin manifest
+├── README.md                                       # Project overview and usage
+├── LICENSE                                         # MIT License
+├── requirements.txt                                # Python dependencies
+└── skills/
+    └── obsidian-lecture-summarizer/
+        ├── SKILL.md                                # Skill manifest & agent instructions
+        ├── scripts/
+        │   ├── prepare_lecture.py                  # Media download, slicing, frame dedup
+        │   ├── summarize_workflow.py               # Multi-agent workflow orchestration
+        │   └── verify_note.py                      # Deterministic Obsidian note validator
+        ├── references/
+        │   └── obsidian-style.md                   # Note style, callout, slide & Mermaid rules
+        ├── resources/
+        │   └── lecture-note-template.md            # Reusable Obsidian Markdown template
+        └── examples/
+            ├── sample-lecture-note.md              # Verified example output note
+            └── sample-manifest.json                # Example manifest.json produced by Step 1
 ```
 
 ## License

@@ -13,12 +13,12 @@ Automatically transforms a **YouTube URL**, **local MP4 video**, or **PDF slide 
 
 ## Pipeline Overview
 
-1. **Prepare (`prepare_lecture.py`)**: Download video + original captions (if YouTube), extract clean timestamped transcript or PDF text, slice video losslessly into `<100 MB` segments (or chunk PDF pages into PNGs), and extract deduplicated candidate slide screenshots. Outputs `manifest.json`.
-2. **Orchestrate (`summarize_workflow.py` via `run_workflow`)**:
+1. **Prepare ([`prepare_lecture.py`](./scripts/prepare_lecture.py))**: Download video + original captions (if YouTube), extract clean timestamped transcript or PDF text, slice video losslessly into `<100 MB` segments (or chunk PDF pages into PNGs), and extract deduplicated candidate slide screenshots. Outputs `manifest.json` (see [sample-manifest.json](./examples/sample-manifest.json)).
+2. **Orchestrate ([`summarize_workflow.py`](./scripts/summarize_workflow.py) via `run_workflow`)**:
    - **Read Segments (`parallel`)**: One isolated agent per video segment / PDF chunk reads its media + transcript, picks clean slide frames, and outputs structured JSON.
-   - **Merge & Style**: Copies chosen slides into `assets/<slug>/` and synthesizes an Obsidian note following [obsidian-style.md](./references/obsidian-style.md).
+   - **Merge & Style**: Copies chosen slides into `assets/<slug>/` and synthesizes an Obsidian note following [obsidian-style.md](./references/obsidian-style.md) and [lecture-note-template.md](./resources/lecture-note-template.md) (see [sample-lecture-note.md](./examples/sample-lecture-note.md)).
    - **Fresh Verify**: A fresh verifier agent (never the writer) audits completeness, facts/timestamps, and formatting rules until `APPROVED`.
-3. **Final Deterministic Check (`verify_note.py`)**: Verifies YAML frontmatter, asset paths, YouTube `&t=` timestamp math, Mermaid syntax, and `[[wikilinks]]`.
+3. **Final Deterministic Check ([`verify_note.py`](./scripts/verify_note.py))**: Verifies YAML frontmatter, asset paths, YouTube `&t=` timestamp math, Mermaid syntax, and `[[wikilinks]]`.
 
 ## Execution Steps
 
@@ -65,3 +65,10 @@ python3 <SKILL_DIR>/scripts/verify_note.py \
 ```
 
 If any check fails, fix the reported line/asset and re-run `verify_note.py` until it prints `ALL CHECKS PASSED`.
+
+## Supporting Files
+
+- **Style guide:** [`references/obsidian-style.md`](./references/obsidian-style.md)
+- **Note template:** [`resources/lecture-note-template.md`](./resources/lecture-note-template.md)
+- **Sample output note:** [`examples/sample-lecture-note.md`](./examples/sample-lecture-note.md)
+- **Sample manifest:** [`examples/sample-manifest.json`](./examples/sample-manifest.json)

@@ -1,0 +1,62 @@
+{
+  "source_type": "video",
+  "source": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "video_path": "/tmp/lecture-work/videos/Sample Lecture [dQw4w9WgXcQ].mp4",
+  "vtt_path": "/tmp/lecture-work/videos/Sample Lecture [dQw4w9WgXcQ].vi.vtt",
+  "youtube_id": "dQw4w9WgXcQ",
+  "title": "Sample Lecture: Introduction to System Design",
+  "uploader": "Example Course",
+  "duration_sec": 1440.0,
+  "duration_ts": "24:00",
+  "video_info": {
+    "duration": 1440.0,
+    "size_bytes": 94371840,
+    "width": 1280,
+    "height": 720,
+    "fps": "30/1",
+    "codec": "h264"
+  },
+  "target_md": "/path/to/vault/Sample-Lecture.md",
+  "slug": "sample-lecture",
+  "assets_dir": "/path/to/vault/assets",
+  "assets_rel": "assets",
+  "segments": [
+    {
+      "id": "seg_01",
+      "mp4_path": "/tmp/lecture-work/segments/seg_01.mp4",
+      "start_sec": 0.0,
+      "end_sec": 720.0,
+      "start_ts": "00:00",
+      "end_ts": "12:00",
+      "size_mb": 45.2,
+      "transcript_path": "/tmp/lecture-work/transcripts/seg_01.txt",
+      "candidate_frames": [
+        {
+          "index": 1,
+          "timestamp_sec": 35,
+          "timestamp": "00:35",
+          "path": "/tmp/lecture-work/candidate_frames/cand_001_00m35s.png"
+        }
+      ]
+    },
+    {
+      "id": "seg_02",
+      "mp4_path": "/tmp/lecture-work/segments/seg_02.mp4",
+      "start_sec": 720.0,
+      "end_sec": 1440.0,
+      "start_ts": "12:00",
+      "end_ts": "24:00",
+      "size_mb": 44.8,
+      "transcript_path": "/tmp/lecture-work/transcripts/seg_02.txt",
+      "candidate_frames": [
+        {
+          "index": 2,
+          "timestamp_sec": 810,
+          "timestamp": "13:30",
+          "path": "/tmp/lecture-work/candidate_frames/cand_002_13m30s.png"
+        }
+      ]
+    }
+  ],
+  "candidate_frames_count": 2
+}

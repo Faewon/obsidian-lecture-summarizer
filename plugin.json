@@ -1,0 +1,12 @@
+{
+  "name": "obsidian-lecture-summarizer",
+  "author": {
+    "name": "Faewon",
+    "url": "https://github.com/Faewon"
+  },
+  "homepage": "https://github.com/Faewon/obsidian-lecture-summarizer",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Faewon/obsidian-lecture-summarizer"
+  }
+}
