@@ -37,8 +37,8 @@ flowchart LR
 ```
 
 > [!abstract]- Bộ Slide minh họa: <Tên phần> (2 slides)
-> ![Slide 01 - Mô tả ngắn](assets/<slug>/slide-01-overview.png)
-> ![Slide 02 - Mô tả ngắn](assets/<slug>/slide-02-detail.png)
+> ![Slide 01 - Mô tả ngắn](assets/slide-01-overview.png)
+> ![Slide 02 - Mô tả ngắn](assets/slide-02-detail.png)
 
 ## 2. <Ví dụ / Thực hành>
 

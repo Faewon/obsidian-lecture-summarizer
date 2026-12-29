@@ -25,12 +25,12 @@ Follow these formatting and quality rules when writing or reviewing any generate
   - `> [!todo]` — homework or hands-on setup checklist (`- [ ] ...`)
 
 ## 4. Slide Galleries & Diagrams
-- Only keep key overview or diagram slides inline with descriptive alt text (`![Slide 01 - Mô tả ngắn](assets/<slug>/slide-01-....png)`).
+- Only keep key overview or diagram slides inline with descriptive alt text (`![Slide 01 - Mô tả ngắn](assets/slide-01-....png)`).
 - Whenever 2 or more consecutive reference slides belong to a single section, group them inside a **collapsed Obsidian callout**:
   ```markdown
   > [!abstract]- Bộ Slide minh họa: <Tên phần> (N slides)
-  > ![Slide 02 - ...](assets/<slug>/slide-02-....png)
-  > ![Slide 03 - ...](assets/<slug>/slide-03-....png)
+  > ![Slide 02 - ...](assets/slide-02-....png)
+  > ![Slide 03 - ...](assets/slide-03-....png)
   ```
 - Convert structured lists, tool comparisons, field templates, and Q&A pairs into clean Markdown **tables**.
 - Add **Mermaid diagrams** for multi-step lifecycles, decision trees, or flows taught in the lecture:

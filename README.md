@@ -37,9 +37,10 @@
 > **Obsidian Lecture Summarizer** splits media into bounded segments, dispatches isolated parallel readers over both video/slide frames and transcripts, curates deduplicated slide screenshots, and enforces an independent **Fresh Verifier Loop** followed by deterministic Markdown/link validation.
 
 > [!NOTE]
-> **Execution Scope & Runtime Requirements**
+> **Execution Scope & Runtime Compatibility**
 > - `prepare_lecture.py` and `verify_note.py` are standalone Python CLI scripts that run in any Python 3.10+ environment with the listed media tools.
-> - `summarize_workflow.py` is designed for an agent runtime that provides `run_workflow` primitives (`args`, `phase`, `log`, `parallel`, `agent`) and file/media tools (`read_file`, `write_file`, `run_command`).
+> - **Full automated mode (Antigravity)**: `summarize_workflow.py` uses `run_workflow` primitives (`args`, `phase`, `log`, `parallel`, `agent`) and native MP4 + image reading.
+> - **Fallback mode (Claude Code, Cursor, Codex, etc.)**: Runtimes without `run_workflow` or native `.mp4` viewing can follow the manual 3-pass fallback in [`SKILL.md`](skills/obsidian-lecture-summarizer/SKILL.md#fallback-mode-runtimes-without-run_workflow-or-native-mp4-reading) using the extracted per-segment transcripts and deduplicated slide PNGs.
 > - YouTube downloads invoke `uvx yt-dlp` with `--js-runtimes node:/usr/bin/node` and prefer original captions (`vi-orig`, `en-orig`, `vi`, `en`) to avoid auto-translate rate limits.
 
 ---
