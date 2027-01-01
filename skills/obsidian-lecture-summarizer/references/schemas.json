@@ -1,0 +1,44 @@
+{
+  "segment_notes_schema": {
+    "type": "object",
+    "properties": {
+      "segment_id": { "type": "string" },
+      "time_or_page_range": { "type": "string" },
+      "topics": { "type": "array", "items": { "type": "string" } },
+      "detailed_notes": { "type": "array", "items": { "type": "string" } },
+      "case_studies": { "type": "array", "items": { "type": "string" } },
+      "pitfalls_and_tips": { "type": "array", "items": { "type": "string" } },
+      "mermaid_ideas": { "type": "array", "items": { "type": "string" } },
+      "selected_slides": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "source_path": { "type": "string" },
+            "suggested_filename": { "type": "string" },
+            "caption": { "type": "string" },
+            "timestamp_or_page": { "type": "string" }
+          },
+          "required": ["source_path", "suggested_filename", "caption"]
+        }
+      }
+    },
+    "required": [
+      "segment_id",
+      "time_or_page_range",
+      "topics",
+      "detailed_notes",
+      "selected_slides"
+    ]
+  },
+  "verifier_verdict_schema": {
+    "type": "object",
+    "properties": {
+      "approved": { "type": "boolean" },
+      "missing_facts": { "type": "array", "items": { "type": "string" } },
+      "style_or_script_issues": { "type": "array", "items": { "type": "string" } },
+      "summary": { "type": "string" }
+    },
+    "required": ["approved", "missing_facts", "style_or_script_issues", "summary"]
+  }
+}

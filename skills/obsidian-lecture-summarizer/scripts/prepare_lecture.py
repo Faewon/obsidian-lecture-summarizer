@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
 """Prepare a YouTube lecture, local MP4, or PDF deck for multi-agent summarization.
 
-Creates <90MB video segments (or PNG page chunks for PDFs), extracts cleaned
+Creates <70MB video segments (or PNG page chunks for PDFs), extracts cleaned
 timestamped transcripts, optionally extracts deduplicated candidate slide frames,
 and emits manifest.json.
+
+Codex-hardened behavior:
+- Detects CODEX_SANDBOX_NETWORK_DISABLED=1 early with actionable fix instructions.
+- Auto-resolves yt-dlp (PATH -> python -m yt_dlp -> uvx with writable UV_CACHE_DIR).
+- Auto-resolves JS runtime (node/deno/bun) instead of hardcoding /usr/bin/node.
+- Retries cleanly if --remote-components ejs:github is unsupported or unreachable.
+- Supports optional --cookies / --cookies-from-browser for YouTube auth challenges.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -22,14 +31,27 @@ import numpy as np
 from PIL import Image
 
 
-def run_cmd(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
-    proc = subprocess.run(cmd, text=True, capture_output=True)
+def run_cmd(
+    cmd: list[str],
+    check: bool = True,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    proc = subprocess.run(cmd, text=True, capture_output=True, env=env)
     if check and proc.returncode != 0:
         raise RuntimeError(
             f"Command failed ({proc.returncode}): {' '.join(cmd)}\n"
             f"STDOUT:\n{proc.stdout[-2000:]}\nSTDERR:\n{proc.stderr[-2000:]}"
         )
     return proc
+
+
+def require_binaries(names: list[str], install_hint: str) -> None:
+    missing = [name for name in names if shutil.which(name) is None]
+    if missing:
+        raise RuntimeError(
+            f"Missing required system tools: {', '.join(missing)}.\n"
+            f"Install them first (e.g. {install_hint})."
+        )
 
 
 def slugify(text: str) -> str:
@@ -128,19 +150,122 @@ def ffprobe_info(mp4_path: Path) -> dict[str, Any]:
     }
 
 
-def download_youtube(url: str, videos_dir: Path) -> tuple[Path, Path | None, dict[str, Any]]:
+def resolve_ytdlp(workdir: Path) -> tuple[list[str], dict[str, str]]:
+    """Resolve yt-dlp command without assuming uvx or writable ~/.cache/uv."""
+    env = os.environ.copy()
+    ytdlp_bin = shutil.which("yt-dlp")
+    if ytdlp_bin:
+        return [ytdlp_bin], env
+    if importlib.util.find_spec("yt_dlp") is not None:
+        return [sys.executable, "-m", "yt_dlp"], env
+    uvx_bin = shutil.which("uvx")
+    if uvx_bin:
+        uv_cache = workdir / ".uv-cache"
+        xdg_cache = workdir / ".xdg-cache"
+        uv_cache.mkdir(parents=True, exist_ok=True)
+        xdg_cache.mkdir(parents=True, exist_ok=True)
+        env["UV_CACHE_DIR"] = str(uv_cache)
+        env["XDG_CACHE_HOME"] = str(xdg_cache)
+        return [uvx_bin, "yt-dlp"], env
+    raise RuntimeError(
+        "yt-dlp not found. Install it with `pip install yt-dlp`, `brew install yt-dlp`, "
+        "or install `uv` so `uvx yt-dlp` is available."
+    )
+
+
+def resolve_js_runtime_args() -> list[str]:
+    """Auto-detect an available JS runtime for yt-dlp instead of hardcoding /usr/bin/node."""
+    for runtime in ("node", "deno", "bun"):
+        found = shutil.which(runtime)
+        if found:
+            return ["--js-runtimes", f"{runtime}:{found}"]
+    return []
+
+
+def run_ytdlp(
+    base_cmd: list[str],
+    js_args: list[str],
+    extra_args: list[str],
+    env: dict[str, str],
+    check: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    """Run yt-dlp, retrying cleanly without --remote-components/--js-runtimes if unsupported."""
+    attempts: list[list[str]] = []
+    if js_args:
+        attempts.append([*base_cmd, *js_args, "--remote-components", "ejs:github", *extra_args])
+        attempts.append([*base_cmd, *js_args, *extra_args])
+    attempts.append([*base_cmd, *extra_args])
+
+    last_proc: subprocess.CompletedProcess[str] | None = None
+    for idx, cmd in enumerate(attempts):
+        proc = run_cmd(cmd, check=False, env=env)
+        last_proc = proc
+        if proc.returncode == 0:
+            return proc
+        stderr_lower = proc.stderr.lower()
+        # Only fall back on option/remote-component errors; stop early on fatal network/auth blocks
+        retriable = any(
+            token in stderr_lower
+            for token in (
+                "no such option",
+                "unrecognized arguments",
+                "remote-components",
+                "ejs",
+                "js-runtimes",
+            )
+        )
+        if not retriable or idx == len(attempts) - 1:
+            break
+
+    assert last_proc is not None
+    if check and last_proc.returncode != 0:
+        raise RuntimeError(
+            f"yt-dlp failed ({last_proc.returncode}).\n"
+            f"STDOUT:\n{last_proc.stdout[-2000:]}\nSTDERR:\n{last_proc.stderr[-2000:]}"
+        )
+    return last_proc
+
+
+def download_youtube(
+    url: str,
+    videos_dir: Path,
+    workdir: Path,
+    cookies: str = "",
+    cookies_from_browser: str = "",
+) -> tuple[Path, Path | None, dict[str, Any]]:
+    if os.environ.get("CODEX_SANDBOX_NETWORK_DISABLED") == "1":
+        raise RuntimeError(
+            "Codex sandbox has outbound network disabled (CODEX_SANDBOX_NETWORK_DISABLED=1), "
+            "so YouTube download cannot run inside this sandbox.\n"
+            "Fix options:\n"
+            "  1. Enable network access in ~/.codex/config.toml:\n"
+            "       sandbox_mode = \"workspace-write\"\n"
+            "       [sandbox_workspace_write]\n"
+            "       network_access = true\n"
+            "     (or run Codex with --sandbox danger-full-access / approve escalated execution)\n"
+            "  2. Or download the video on your host terminal and pass the local file:\n"
+            "       prepare_lecture.py --source /path/to/video.mp4 --target-md ... --workdir ..."
+        )
+
     videos_dir.mkdir(parents=True, exist_ok=True)
     vid = extract_youtube_id(url)
+    base_cmd, env = resolve_ytdlp(workdir)
+    js_args = resolve_js_runtime_args()
+
+    auth_args: list[str] = []
+    if cookies:
+        auth_args.extend(["--cookies", cookies])
+    elif cookies_from_browser:
+        auth_args.extend(["--cookies-from-browser", cookies_from_browser])
 
     # Fetch metadata first
-    meta_proc = run_cmd([
-        "uvx", "yt-dlp",
-        "--js-runtimes", "node:/usr/bin/node",
-        "--remote-components", "ejs:github",
-        "--dump-single-json",
-        "--no-playlist",
-        url,
-    ])
+    meta_proc = run_ytdlp(
+        base_cmd,
+        js_args,
+        [*auth_args, "--dump-single-json", "--no-playlist", url],
+        env=env,
+        check=True,
+    )
     meta = json.loads(meta_proc.stdout)
     vid = meta.get("id") or vid or "video"
 
@@ -150,16 +275,20 @@ def download_youtube(url: str, videos_dir: Path) -> tuple[Path, Path | None, dic
         mp4_path = existing_mp4[0]
     else:
         out_tpl = str(videos_dir / "%(title).120s [%(id)s].%(ext)s")
-        run_cmd([
-            "uvx", "yt-dlp",
-            "--js-runtimes", "node:/usr/bin/node",
-            "--remote-components", "ejs:github",
-            "--no-playlist",
-            "-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-            "--merge-output-format", "mp4",
-            "-o", out_tpl,
-            url,
-        ])
+        run_ytdlp(
+            base_cmd,
+            js_args,
+            [
+                *auth_args,
+                "--no-playlist",
+                "-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+                "--merge-output-format", "mp4",
+                "-o", out_tpl,
+                url,
+            ],
+            env=env,
+            check=True,
+        )
         matches = sorted(videos_dir.glob(f"*{vid}*.mp4"))
         if not matches:
             raise RuntimeError(f"Downloaded MP4 not found for video ID {vid} in {videos_dir}")
@@ -169,18 +298,22 @@ def download_youtube(url: str, videos_dir: Path) -> tuple[Path, Path | None, dic
     existing_vtt = sorted(videos_dir.glob(f"*{vid}*.vtt"))
     if not existing_vtt:
         for sub_lang in ("vi-orig", "en-orig", "vi", "en"):
-            proc = run_cmd([
-                "uvx", "yt-dlp",
-                "--js-runtimes", "node:/usr/bin/node",
-                "--remote-components", "ejs:github",
-                "--skip-download",
-                "--write-auto-subs",
-                "--write-subs",
-                "--sub-langs", sub_lang,
-                "--sub-format", "vtt",
-                "-o", str(mp4_path.with_suffix("")),
-                url,
-            ], check=False)
+            proc = run_ytdlp(
+                base_cmd,
+                js_args,
+                [
+                    *auth_args,
+                    "--skip-download",
+                    "--write-auto-subs",
+                    "--write-subs",
+                    "--sub-langs", sub_lang,
+                    "--sub-format", "vtt",
+                    "-o", str(mp4_path.with_suffix("")),
+                    url,
+                ],
+                env=env,
+                check=False,
+            )
             existing_vtt = sorted(videos_dir.glob(f"*{vid}*.vtt"))
             if existing_vtt or proc.returncode == 0:
                 if existing_vtt:
@@ -289,6 +422,8 @@ def extract_candidate_frames(src_mp4: Path, frames_dir: Path, interval_sec: int 
 
 
 def prepare_video(args: argparse.Namespace) -> dict[str, Any]:
+    require_binaries(["ffmpeg", "ffprobe"], "sudo apt install ffmpeg  OR  brew install ffmpeg")
+
     target_md = Path(args.target_md).resolve()
     target_dir = target_md.parent
     workdir = Path(args.workdir).resolve()
@@ -298,7 +433,13 @@ def prepare_video(args: argparse.Namespace) -> dict[str, Any]:
     yt_meta: dict[str, Any] = {}
     if source.startswith(("http://", "https://")):
         videos_dir = Path(args.videos_dir).resolve() if args.videos_dir else (target_dir / "videos")
-        mp4_path, vtt_path, yt_meta = download_youtube(source, videos_dir)
+        mp4_path, vtt_path, yt_meta = download_youtube(
+            source,
+            videos_dir,
+            workdir=workdir,
+            cookies=args.cookies,
+            cookies_from_browser=args.cookies_from_browser,
+        )
     else:
         mp4_path = Path(source).resolve()
         if not mp4_path.exists():
@@ -359,6 +500,7 @@ def prepare_video(args: argparse.Namespace) -> dict[str, Any]:
         "source": source,
         "video_path": str(mp4_path),
         "vtt_path": str(vtt_path) if vtt_path else None,
+        "has_transcript": bool(cues),
         "youtube_id": yt_meta.get("youtube_id") or extract_youtube_id(source),
         "title": yt_meta.get("title") or mp4_path.stem,
         "uploader": yt_meta.get("uploader"),
@@ -375,6 +517,11 @@ def prepare_video(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def prepare_pdf(args: argparse.Namespace) -> dict[str, Any]:
+    require_binaries(
+        ["pdfinfo", "pdftoppm", "pdftotext"],
+        "sudo apt install poppler-utils  OR  brew install poppler",
+    )
+
     pdf_path = Path(args.source).resolve()
     if not pdf_path.exists():
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
@@ -455,13 +602,15 @@ def prepare_pdf(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Prepare lecture video/PDF into manifest.json")
+    parser = argparse.ArgumentParser(description="Prepare lecture video/PDF into manifest.json (Codex-compatible)")
     parser.add_argument("--source", required=True, help="YouTube URL, local MP4 path, or PDF path")
     parser.add_argument("--target-md", required=True, help="Output Obsidian Markdown file path")
     parser.add_argument("--workdir", required=True, help="Scratch working directory")
     parser.add_argument("--slug", default="", help="Asset subfolder slug (defaults to slugified note title)")
     parser.add_argument("--assets-dir", default="", help="Override assets directory")
     parser.add_argument("--videos-dir", default="", help="Override directory for downloaded YouTube MP4s")
+    parser.add_argument("--cookies", default="", help="Optional Netscape cookies.txt file for yt-dlp")
+    parser.add_argument("--cookies-from-browser", default="", help="Optional browser name for yt-dlp cookies (e.g. chrome, firefox)")
     parser.add_argument("--max-seg-mb", type=float, default=70.0, help="Max MB per video segment (<100MB)")
     parser.add_argument("--seg-minutes", type=float, default=12.0, help="Target minutes per video segment")
     parser.add_argument("--pdf-chunk-pages", type=int, default=8, help="Pages per PDF chunk")

@@ -1,5 +1,8 @@
 {
+  "schema_version": "v1",
   "name": "obsidian-lecture-summarizer",
+  "version": "1.1.0",
+  "description": "Automated end-to-end lecture and slide summarizer into verified Obsidian Markdown notes (Antigravity + OpenAI Codex).",
   "author": {
     "name": "Faewon",
     "url": "https://github.com/Faewon"
@@ -8,5 +11,23 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Faewon/obsidian-lecture-summarizer"
+  },
+  "skills": [
+    "skills/obsidian-lecture-summarizer"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Obsidian Lecture Summarizer",
+        "shortDescription": "Video & PDF to Obsidian notes",
+        "longDescription": "Transforms YouTube lectures, local MP4 videos, and PDF slide decks into structured, verified Obsidian Markdown notes with deduplicated slide screenshots, clickable timestamps, Mermaid diagrams, and deterministic validation.",
+        "developerName": "Faewon",
+        "category": "Productivity",
+        "capabilities": [
+          "Interactive"
+        ],
+        "defaultPrompt": "Summarize this lecture video or PDF slide deck into a verified Obsidian Markdown note."
+      }
+    }
   }
 }

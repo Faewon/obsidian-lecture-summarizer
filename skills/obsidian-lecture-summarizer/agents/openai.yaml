@@ -1,0 +1,4 @@
+interface:
+  display_name: "Obsidian Lecture Summarizer"
+  short_description: "Video & PDF to Obsidian notes"
+  default_prompt: "Use $obsidian-lecture-summarizer to summarize this YouTube lecture, local MP4, or PDF slide deck into a verified Obsidian Markdown note."

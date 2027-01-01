@@ -37,11 +37,11 @@
 > **Obsidian Lecture Summarizer** splits media into bounded segments, dispatches isolated parallel readers over both video/slide frames and transcripts, curates deduplicated slide screenshots, and enforces an independent **Fresh Verifier Loop** followed by deterministic Markdown/link validation.
 
 > [!NOTE]
-> **Execution Scope & Runtime Compatibility**
+> **Execution Scope & Runtime Compatibility (Antigravity + OpenAI Codex)**
 > - `prepare_lecture.py` and `verify_note.py` are standalone Python CLI scripts that run in any Python 3.10+ environment with the listed media tools.
-> - **Full automated mode (Antigravity)**: `summarize_workflow.py` uses `run_workflow` primitives (`args`, `phase`, `log`, `parallel`, `agent`) and native MP4 + image reading.
-> - **Fallback mode (Claude Code, Cursor, Codex, etc.)**: Runtimes without `run_workflow` or native `.mp4` viewing can follow the manual 3-pass fallback in [`SKILL.md`](skills/obsidian-lecture-summarizer/SKILL.md#fallback-mode-runtimes-without-run_workflow-or-native-mp4-reading) using the extracted per-segment transcripts and deduplicated slide PNGs.
-> - YouTube downloads invoke `uvx yt-dlp` with `--js-runtimes node:/usr/bin/node` and prefer original captions (`vi-orig`, `en-orig`, `vi`, `en`) to avoid auto-translate rate limits.
+> - **Antigravity (Path A)**: `summarize_workflow.py` uses `run_workflow` primitives (`args`, `phase`, `log`, `parallel`, `agent`) and native MP4 + image reading.
+> - **OpenAI Codex / Claude Code / Cursor (Path B)**: Follow **Path B** in [`SKILL.md`](skills/obsidian-lecture-summarizer/SKILL.md#path-b--openai-codex--other-runtimes-no-run_workflow-or-native-mp4-reading) using parallel subagents, `view_image` on deduplicated slide PNGs, per-segment transcripts, and [`references/schemas.json`](skills/obsidian-lecture-summarizer/references/schemas.json).
+> - **Hardened YouTube downloads**: `prepare_lecture.py` auto-detects `yt-dlp` (`PATH` → `python3 -m yt_dlp` → `uvx yt-dlp` with writable cache inside `--workdir`), auto-detects `node`/`deno`/`bun`, retries cleanly without `--remote-components` if unsupported, supports `--cookies` / `--cookies-from-browser`, prefers original captions (`vi-orig`, `en-orig`, `vi`, `en`), and detects `CODEX_SANDBOX_NETWORK_DISABLED=1` early with fix instructions.
 
 ---
 
@@ -137,30 +137,55 @@ Runs offline, zero-LLM checks on the final Markdown file and exits non-zero on a
 - **Python 3.10+**
 - **Python packages**: `numpy`, `Pillow` (see [`requirements.txt`](requirements.txt))
 - **System CLI tools**:
-  - Video: `ffmpeg`, `ffprobe`, `uvx` (for `yt-dlp`), and `node` at `/usr/bin/node`
+  - Video: `ffmpeg`, `ffprobe`, `yt-dlp` (or `uvx`), and optionally `node` / `deno` / `bun`
   - PDF: `poppler-utils` (`pdfinfo`, `pdftoppm`, `pdftotext`)
 
 ### Installation
 
-**Install as an Antigravity Plugin** (auto-discovered via [`plugin.json`](plugin.json)):
+**Install for OpenAI Codex:**
+
+```text
+$skill-installer install https://github.com/Faewon/obsidian-lecture-summarizer/tree/main/skills/obsidian-lecture-summarizer
+```
+
+Or install manually into `~/.agents/skills/` (or via `npx skills add Faewon/obsidian-lecture-summarizer --agent codex`):
+
+```bash
+mkdir -p ~/.agents/skills && \
+  git clone https://github.com/Faewon/obsidian-lecture-summarizer.git /tmp/ols && \
+  cp -r /tmp/ols/skills/obsidian-lecture-summarizer ~/.agents/skills/obsidian-lecture-summarizer
+```
+
+> [!TIP]
+> **Codex Sandbox & YouTube Downloads:** Codex disables outbound network inside its default `workspace-write` sandbox (`CODEX_SANDBOX_NETWORK_DISABLED=1`). To let Codex download YouTube videos directly, enable network access in `~/.codex/config.toml`:
+> ```toml
+> sandbox_mode = "workspace-write"
+>
+> [sandbox_workspace_write]
+> network_access = true
+> ```
+> Alternatively, keep Codex offline, download the `.mp4` (and `.vtt`) on your host terminal, and pass `--source "/path/to/video.mp4"`.
+
+**Install for Antigravity (Plugin or Skill):**
 
 ```bash
 git clone https://github.com/Faewon/obsidian-lecture-summarizer.git \
   ~/.gemini/config/plugins/obsidian-lecture-summarizer
 ```
 
-**Or install only the Skill folder:**
-
 ```bash
 git clone https://github.com/Faewon/obsidian-lecture-summarizer.git /tmp/ols && \
   cp -r /tmp/ols/skills/obsidian-lecture-summarizer ~/.gemini/config/skills/obsidian-lecture-summarizer
 ```
 
-**Install Python & system dependencies (Debian/Ubuntu):**
+**Install Python & system dependencies:**
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt yt-dlp
+# Debian/Ubuntu
 sudo apt install ffmpeg poppler-utils nodejs
+# macOS (Homebrew)
+brew install ffmpeg poppler yt-dlp node
 ```
 
 ### Running the Pipeline
@@ -224,6 +249,8 @@ ALL CHECKS PASSED: .../skills/obsidian-lecture-summarizer/examples/sample-lectur
 | `--slug` | Derived from note name | Asset subfolder slug |
 | `--assets-dir` | `<target_dir>/assets` | Override directory for curated slide images |
 | `--videos-dir` | `<target_dir>/videos` | Override directory for downloaded YouTube MP4s |
+| `--cookies` | `""` | Optional Netscape `cookies.txt` file for `yt-dlp` |
+| `--cookies-from-browser` | `""` | Optional browser name for `yt-dlp` cookies (e.g. `chrome`, `firefox`) |
 | `--max-seg-mb` | `70.0` | Maximum size in MB per video segment (`< 100 MB`) |
 | `--seg-minutes` | `12.0` | Target duration in minutes per video segment |
 | `--pdf-chunk-pages` | `8` | Pages per chunk when summarizing a PDF |
@@ -260,13 +287,16 @@ obsidian-lecture-summarizer/
 ├── requirements.txt                                # Python dependencies (numpy, Pillow)
 └── skills/
     └── obsidian-lecture-summarizer/
-        ├── SKILL.md                                # Skill manifest & agent runbook
+        ├── SKILL.md                                # Skill manifest & dual-runtime runbook
+        ├── agents/
+        │   └── openai.yaml                         # OpenAI Codex UI metadata
         ├── scripts/
-        │   ├── prepare_lecture.py                  # Download, slicing, frame dedup, manifest
-        │   ├── summarize_workflow.py               # Multi-agent parallel reader + fresh verifier
+        │   ├── prepare_lecture.py                  # Hardened download, slicing, frame dedup, manifest
+        │   ├── summarize_workflow.py               # Antigravity run_workflow orchestration
         │   └── verify_note.py                      # Deterministic Obsidian note validator
         ├── references/
-        │   └── obsidian-style.md                   # Frontmatter, callout, slide & Mermaid rules
+        │   ├── obsidian-style.md                   # Frontmatter, callout, slide & Mermaid rules
+        │   └── schemas.json                        # Segment reader & fresh verifier JSON schemas
         ├── resources/
         │   └── lecture-note-template.md            # Reusable Obsidian note template
         └── examples/
