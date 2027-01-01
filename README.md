@@ -201,9 +201,9 @@ python3 "$SKILL_DIR/scripts/prepare_lecture.py" \
   --workdir "/tmp/lecture-work"
 ```
 
-**Step 2 — Run the multi-agent workflow (`run_workflow`):**
+**Step 2 — Run the multi-agent summarization pipeline:**
 
-Invoke `run_workflow` with `ScriptPath: "<SKILL_DIR>/scripts/summarize_workflow.py"` and `Args`:
+- **On Antigravity (`run_workflow`):** Invoke `run_workflow` with `ScriptPath: "<SKILL_DIR>/scripts/summarize_workflow.py"` and `Args`:
 
 ```json
 {
@@ -213,6 +213,8 @@ Invoke `run_workflow` with `ScriptPath: "<SKILL_DIR>/scripts/summarize_workflow.
   "language": "vi"
 }
 ```
+
+- **On OpenAI Codex / Claude Code / Cursor:** Follow **Path B** in [`SKILL.md`](skills/obsidian-lecture-summarizer/SKILL.md) (or invoke `$obsidian-lecture-summarizer` directly) to run the 3-pass pipeline: parallel subagents reading `transcript_path` + `view_image` on `candidate_frames` → merge & curate slides → independent fresh verifier loop using [`schemas.json`](skills/obsidian-lecture-summarizer/references/schemas.json).
 
 **Step 3 — Run deterministic verification:**
 
@@ -310,8 +312,10 @@ obsidian-lecture-summarizer/
 
 | Document | Read it for |
 | :--- | :--- |
-| [`SKILL.md`](skills/obsidian-lecture-summarizer/SKILL.md) | Agent entrypoint, trigger description, and 3-step execution runbook |
+| [`SKILL.md`](skills/obsidian-lecture-summarizer/SKILL.md) | Agent entrypoint, trigger description, and dual-runtime (Antigravity + Codex) execution runbook |
+| [`openai.yaml`](skills/obsidian-lecture-summarizer/agents/openai.yaml) | OpenAI Codex UI metadata (`display_name`, `short_description`, `default_prompt`) |
 | [`obsidian-style.md`](skills/obsidian-lecture-summarizer/references/obsidian-style.md) | Formatting conventions for callouts, slide galleries, Mermaid, and review sheets |
+| [`schemas.json`](skills/obsidian-lecture-summarizer/references/schemas.json) | Structured JSON schemas for segment readers and fresh verifier (Codex / non-Antigravity) |
 | [`lecture-note-template.md`](skills/obsidian-lecture-summarizer/resources/lecture-note-template.md) | Copy-ready Markdown skeleton matching the style guide |
 | [`sample-lecture-note.md`](skills/obsidian-lecture-summarizer/examples/sample-lecture-note.md) | Verified example note passing `verify_note.py` |
 | [`sample-manifest.json`](skills/obsidian-lecture-summarizer/examples/sample-manifest.json) | Reference structure of `manifest.json` emitted by `prepare_lecture.py` |

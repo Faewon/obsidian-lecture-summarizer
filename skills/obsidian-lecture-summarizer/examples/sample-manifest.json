@@ -3,6 +3,7 @@
   "source": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
   "video_path": "/tmp/lecture-work/videos/Sample Lecture [dQw4w9WgXcQ].mp4",
   "vtt_path": "/tmp/lecture-work/videos/Sample Lecture [dQw4w9WgXcQ].vi.vtt",
+  "has_transcript": true,
   "youtube_id": "dQw4w9WgXcQ",
   "title": "Sample Lecture: Introduction to System Design",
   "uploader": "Example Course",
